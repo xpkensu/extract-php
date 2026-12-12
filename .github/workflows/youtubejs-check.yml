@@ -1,0 +1,29 @@
+name: YouTube.js smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/youtubejs-check.yml'
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test independent open-source extraction engine
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund youtubei.js
+          cat > test.mjs <<'EOF'
+          import { Innertube } from 'youtubei.js';
+          import { Readable } from 'node:stream';
+          import { pipeline } from 'node:stream/promises';
+          import { createWriteStream } from 'node:fs';
+          const yt = await Innertube.create();
+          const stream = await yt.download('svebHG7qEXc', {type:'audio',quality:'best',format:'any'});
+          await pipeline(Readable.fromWeb(stream), createWriteStream('/tmp/source-audio'));
+          EOF
+          timeout 80 node test.mjs
+          ffmpeg -v error -i /tmp/source-audio -vn -c:a libmp3lame -b:a 128k /tmp/result.mp3
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 /tmp/result.mp3 | grep -x mp3
+          rm -f /tmp/source-audio /tmp/result.mp3
