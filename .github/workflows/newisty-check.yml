@@ -1,0 +1,35 @@
+name: Newisty MP3 smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/newisty-check.yml'
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Request authorized public media conversion and verify codec
+        run: |
+          set -euo pipefail
+          api=https://newisty.com/api/video-downloader
+          url='https://www.youtube.com/watch?v=svebHG7qEXc'
+          curl -sS --max-time 30 -H 'Content-Type: application/json' -d "{\"url\":\"$url\",\"format\":\"audio-mp3\"}" "$api/start" -o /tmp/job
+          jq '{status,message,data}' /tmp/job
+          job=$(jq -er '.data.job_id | select(test("^[a-f0-9-]{36}$"))' /tmp/job)
+          trap 'curl -sS --max-time 10 -X DELETE "$api/cancel/$job" >/dev/null || true' EXIT
+          for i in $(seq 1 18); do
+            sleep 7
+            curl -sS --max-time 15 "$api/progress/$job" -o /tmp/progress
+            state=$(jq -r '.data.status // "unknown"' /tmp/progress)
+            echo "$state"
+            if [ "$state" = failed ]; then jq '{status,message,data}' /tmp/progress; exit 1; fi
+            if [ "$state" = done ]; then
+              curl --fail --max-time 60 "$api/download/$job" -o /tmp/audio
+              ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 /tmp/audio | grep -x mp3
+              rm -f /tmp/audio
+              exit 0
+            fi
+          done
+          exit 1
