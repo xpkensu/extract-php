@@ -1,0 +1,26 @@
+name: Alternative provider check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/provider-check.yml'
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check documented Vevioz public API
+        run: |
+          set -u
+          base=https://api.vevioz.com
+          url='https://www.youtube.com/watch?v=svebHG7qEXc'
+          echo 'STATUS:'
+          curl -sS --max-time 25 -w '\nHTTP %{http_code}\n' "$base/api/v1/status" | head -c 3000
+          echo
+          echo 'INFO:'
+          curl -sS --max-time 45 -w '\nHTTP %{http_code}\n' --get --data-urlencode "url=$url" "$base/api/v1/info" | head -c 8000
+          echo
+          echo 'EMBED:'
+          curl -sSL --max-time 25 -o /tmp/embed -w 'HTTP %{http_code}\n' "$base/svebHG7qEXc"
+          python3 -c 'from pathlib import Path; import re; s=Path("/tmp/embed").read_text(errors="replace"); print(re.findall(r"<title[^>]*>(.*?)</title>",s,re.I|re.S)); print("HTML length",len(s))'
